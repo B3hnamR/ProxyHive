@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <img alt="version" src="https://img.shields.io/badge/version-1.0.0-5eead4?style=for-the-badge&labelColor=0b1220">
+  <img alt="version" src="https://img.shields.io/badge/version-1.0.1-5eead4?style=for-the-badge&labelColor=0b1220">
   <img alt="platform" src="https://img.shields.io/badge/Windows-portable_exe-38bdf8?style=for-the-badge&labelColor=0b1220">
   <img alt="python" src="https://img.shields.io/badge/python-3.11+-7c9cff?style=for-the-badge&labelColor=0b1220">
   <img alt="tests" src="https://img.shields.io/badge/tests-55_passing-5eead4?style=for-the-badge&labelColor=0b1220">
@@ -203,6 +203,7 @@ Other flags: `-t/--timeout`, `-c/--concurrency`, `--connect-timeout`, `--no-pref
 
 ## Safety notes
 
+- **VPN in TUN mode:** if a VPN or proxy client (v2rayN, Clash, xray and similar) runs in TUN or "global" mode, every connection of a scan goes through it. Its process (for example `xray.exe`) can then use a lot of CPU, and the results are wrong, because the proxies are tested through your VPN. Before scanning, turn TUN mode off, or add a rule that sends `ProxyHive.exe` (or `python.exe` / `pythonw.exe` when running from source) direct. Lowering *Parallel checks* and *Parallel port probes* also reduces the load.
 - High concurrency can overwhelm cheap home routers (their connection table fills up and your internet stalls). The dashboard warns above 1,000 parallel checks / 1,500 probes. Lower them if that happens.
 - The dashboard and the API listen on `127.0.0.1` only and reject requests from other websites.
 - A .exe built with PyInstaller is sometimes flagged by antivirus software. Building it yourself from this source avoids that uncertainty.

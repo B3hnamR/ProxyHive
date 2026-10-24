@@ -2,6 +2,13 @@
 
 All notable changes to ProxyHive. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 1.0.1
+
+- Much lower CPU use while scanning: the moving stripes on the progress bars no longer repaint every frame (the dashboard's main thread went from about 30% to about 11% of a core during a scan, and idle is now near zero).
+- The dashboard stops drawing while its window is minimized or covered, and catches up when you come back.
+- The live-update stream sends less: it only sends when something changed, and slower while idle. Pool statistics are reused for a second instead of being recounted on every update.
+- README: note about VPN clients in TUN mode (they capture the scan's connections and can use a lot of CPU).
+
 ## 1.0.0
 
 First release.

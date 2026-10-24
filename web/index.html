@@ -77,10 +77,13 @@ h1 { font-size: 20px; margin: 0; letter-spacing: -.01em; }
 .stage-sub { color: var(--muted); font-size: 12.5px; min-height: 18px; font-variant-numeric: tabular-nums; }
 .bar { height: 6px; border-radius: 99px; background: #0b1019; margin-top: 12px; overflow: hidden; }
 .bar > i { display: block; height: 100%; width: 0; border-radius: inherit; background: linear-gradient(90deg, var(--accent-2), var(--accent)); transition: width .3s ease; }
-.stage.active .bar > i { background-image: linear-gradient(90deg, var(--accent-2), var(--accent)), repeating-linear-gradient(45deg, rgba(255,255,255,.18) 0 8px, transparent 8px 16px);
-  background-blend-mode: overlay; background-size: 100% 100%, 32px 32px; animation: slide 1s linear infinite; }
+/* moving stripes on the active bar: only a transform is animated (the GPU does it); animating background-position
+   repainted the bar every frame and cost about a third of a CPU core while scanning */
+.bar > i { position: relative; overflow: hidden; }
+.stage.active .bar > i::after { content: ""; position: absolute; top: 0; bottom: 0; left: -32px; width: calc(100% + 32px); will-change: transform;
+  background: repeating-linear-gradient(45deg, rgba(255,255,255,.18) 0 8px, transparent 8px 16px); animation: slide 1s linear infinite; }
 .stage.done .bar > i { background: var(--good); }
-@keyframes slide { to { background-position: 0 0, 32px 0; } }
+@keyframes slide { to { transform: translateX(32px); } }
 .kpis { display: grid; grid-template-columns: repeat(6, 1fr); gap: 12px; margin-bottom: 16px; }
 .kpi { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px; }
 .kpi span { display: block; color: var(--muted); font-size: 11.5px; text-transform: uppercase; letter-spacing: .08em; }
@@ -1596,6 +1599,7 @@ function tab(name) {
 }
 
 /* ---------- events ---------- */
+let staleView = false;
 function connect() {
   const es = new EventSource("/api/events");
   es.onmessage = (ev) => {
@@ -1604,9 +1608,11 @@ function connect() {
     let changed = !!d.reset;
     if (d.new && d.new.length) { d.new.forEach((r) => { ingest(r); results.push(r); byUrl.set(r.url, r); }); changed = true; }
     if (d.job != null) lastJob = d.job;
+    if (document.hidden) { staleView = true; return; }      // minimized or covered: keep the data, skip the drawing
     paintLive();
     if (changed) { paintInsights(); scheduleTable(); }
   };
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && staleView && snap) { staleView = false; paintLive(); paintInsights(); scheduleTable(); } });
   es.onerror = () => { $("#status").textContent = "Reconnecting to server..."; };
 }
 

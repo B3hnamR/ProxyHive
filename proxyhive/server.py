@@ -147,6 +147,14 @@ class State:
         self.last_scan_end = time.time()
         self.last_pool_check = self.pool.last_checked()
         self.scheduler: asyncio.Task | None = None
+        self._pool_stats: tuple[float, dict] = (0.0, {})
+
+    def pool_stats(self) -> dict:
+        """pool.stats() walks every entry, so the event stream reuses one result for a second."""
+        now = time.monotonic()
+        if now - self._pool_stats[0] > 1.0:
+            self._pool_stats = (now, self.pool.stats())
+        return self._pool_stats[1]
 
 
 STATE_KEY: "web.AppKey[State]" = web.AppKey("state", State)
@@ -760,12 +768,14 @@ async def events(request: web.Request) -> web.StreamResponse:
     resp = web.StreamResponse(headers={"Content-Type": "text/event-stream", "Cache-Control": "no-store",
                                        "X-Accel-Buffering": "no"})
     await resp.prepare(request)
-    seen_job, cursor = None, 0
+    seen_job, cursor, last, quiet = None, 0, "", 0
     try:
         while True:
+            if request.transport is None or request.transport.is_closing():      # the page went away: stop at once
+                break
             job = s.job
             extra = {"gw": s.gateway.status(), "next_auto": s.next_auto, "next_what": s.next_what,
-                     "cache_size": len(s.cache), "pool": s.pool.stats(), "geo": s.geo.status()}
+                     "cache_size": len(s.cache), "pool": s.pool_stats(), "geo": s.geo.status()}
             if job is None:
                 payload = {"job": None, "phase": "idle", "new": [], "reset": False, "total": 0, **extra}
             else:
@@ -776,8 +786,13 @@ async def events(request: web.Request) -> web.StreamResponse:
                 cursor += len(batch)
                 payload = {**job.snapshot(), "new": [result_dict(r) for r in batch], "reset": reset,
                            "total": len(job.results), **extra}
-            await resp.write(f"data: {json.dumps(payload)}\n\n".encode())
-            await asyncio.sleep(0.3)
+            text = json.dumps(payload)
+            if text != last or quiet >= 15:               # an unchanged picture is not sent again; a ping keeps the link alive
+                await resp.write(f"data: {text}\n\n".encode() if text != last else b": ping\n\n")
+                last, quiet = text, 0
+            else:
+                quiet += 1
+            await asyncio.sleep(0.5 if job is not None and job.active else 1.0)
     except (ConnectionResetError, asyncio.CancelledError):
         pass
     return resp

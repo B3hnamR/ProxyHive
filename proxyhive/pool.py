@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import os
 import random
+import re
 import time
 from pathlib import Path
 from urllib.parse import quote
@@ -138,22 +139,44 @@ class Pool:
         return max((e.get("last_check", 0) for e in self.items.values()), default=0)
 
     # ----------------------------------------------------------------- queries
+    SORTS = {
+        "best": quality,                                                      # fewest failures, then fastest
+        "fastest": lambda e: (e["latency_ms"], e["fails"]),
+        "speed": lambda e: (-(e.get("speed_mbps") or 0), e["latency_ms"]),
+        "newest": lambda e: (-(e.get("last_ok") or 0), e["latency_ms"]),
+    }
+
     def select(self, f: dict | None = None) -> list[dict]:
-        """Filter by type (http|socks4|socks5|https), country, anonymity, max_latency, min_speed, max_fails,
-        https_only. Sorted best first."""
+        """Filter by type (http|socks4|socks5, comma separated; "https" = can tunnel HTTPS), country, exclude_country,
+        anonymity, port, max_latency, min_speed, max_fails, https_only, auth (True = only proxies with a login,
+        False = only without), search (text in IP, city, network). Sorted by `sort`: best, fastest, speed, newest, random."""
         f = f or {}
-        typ = (f.get("type") or "").lower()
+        types = {t for t in re.split(r"[,\s]+", (f.get("type") or "").lower()) if t}
+        protos = types & {"http", "socks4", "socks5"}
+        https_needed = "https" in types or bool(f.get("https_only"))
         countries = {c.upper() for c in f.get("country") or []}
+        skip_countries = {c.upper() for c in f.get("exclude_country") or []}
         anons = {a.lower() for a in f.get("anonymity") or []}
+        ports = set(f.get("port") or [])
+        needle = (f.get("search") or "").strip().lower()
+        auth = f.get("auth")
         out = []
         for e in self.items.values():
-            if typ in ("http", "socks4", "socks5") and e["proto"] != typ:
+            if protos and e["proto"] not in protos:
                 continue
-            if (typ == "https" or f.get("https_only")) and not e.get("https", True):
+            if https_needed and not e.get("https", True):
                 continue
             if countries and e["country"] not in countries:
                 continue
+            if skip_countries and e["country"] in skip_countries:
+                continue
             if anons and e["anonymity"] not in anons:
+                continue
+            if ports and e["port"] not in ports:
+                continue
+            if auth is not None and bool(e.get("auth")) != auth:
+                continue
+            if needle and needle not in " ".join(str(e.get(k) or "") for k in ("host", "city", "asn", "org", "exit_ip")).lower():
                 continue
             if f.get("max_latency") and e["latency_ms"] > f["max_latency"]:
                 continue
@@ -164,23 +187,33 @@ class Pool:
             if f.get("exclude") and e["url"] in f["exclude"]:
                 continue
             out.append(e)
-        out.sort(key=quality)
+        if f.get("sort") == "random":
+            random.shuffle(out)
+        else:
+            out.sort(key=self.SORTS.get(f.get("sort") or "best", quality))
         return out
 
-    def pick(self, f: dict | None = None, strategy: str = "random") -> dict | None:
+    def pick(self, f: dict | None = None, strategy: str = "random", turn: int = 0) -> dict | None:
+        """strategy: random (healthy ones), best (first in the sort order) or next (round robin: `turn` is the position,
+        so a script that calls again gets the next proxy in line)."""
         rows = self.select(f)
         if not rows:
             return None
         if strategy == "best":
             return rows[0]
+        if strategy == "next":
+            return rows[turn % len(rows)]
         # random, but never from the failing half: healthy proxies only when there are enough of them
         healthy = [e for e in rows if e["fails"] == 0] or rows
         return random.choice(healthy)
 
     def stats(self) -> dict:
-        by_proto, by_anon = {}, {}
+        by_proto, by_anon, by_country = {}, {}, {}
         for e in self.items.values():
             by_proto[e["proto"]] = by_proto.get(e["proto"], 0) + 1
             by_anon[e["anonymity"]] = by_anon.get(e["anonymity"], 0) + 1
+            if e["country"]:
+                by_country[e["country"]] = by_country.get(e["country"], 0) + 1
         return {"count": len(self.items), "healthy": sum(1 for e in self.items.values() if e["fails"] == 0),
-                "by_proto": by_proto, "by_anonymity": by_anon, "https_capable": sum(1 for e in self.items.values() if e.get("https", True))}
+                "by_proto": by_proto, "by_anonymity": by_anon, "by_country": by_country,
+                "https_capable": sum(1 for e in self.items.values() if e.get("https", True))}

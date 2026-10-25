@@ -148,6 +148,7 @@ class State:
         self.last_pool_check = self.pool.last_checked()
         self.scheduler: asyncio.Task | None = None
         self._pool_stats: tuple[float, dict] = (0.0, {})
+        self.rotation: dict[str, int] = {}          # strategy=next: how far each filter combination has advanced
 
     def pool_stats(self) -> dict:
         """pool.stats() walks every entry, so the event stream reuses one result for a second."""
@@ -676,9 +677,14 @@ def pool_filters(q) -> dict:
             return cast(q[key]) if key in q else None
         except ValueError:
             return None
+    yes = ("1", "true", "yes")
+    auth = q.get("auth")
     return {"type": q.get("type"), "country": split_csv(q.get("country")), "anonymity": split_csv(q.get("anonymity")),
+            "exclude_country": split_csv(q.get("exclude_country")),
+            "port": [int(p) for p in split_csv(q.get("port")) if p.isdigit()],
             "max_latency": num("max_latency"), "min_speed": num("min_speed", float), "max_fails": num("max_fails"),
-            "https_only": q.get("https") in ("1", "true", "yes")}
+            "https_only": q.get("https") in yes, "search": q.get("search"), "sort": q.get("sort"),
+            "auth": None if auth is None else auth in yes}
 
 
 # --------------------------------------------------------------------------- HTTP handlers
@@ -934,29 +940,55 @@ def pool_rows_json(rows: list[dict], secret: bool) -> list[dict]:
     return out
 
 
+POOL_FORMATS = ("json", "text", "hostport", "csv", "proxychains")
+
+
+def pool_text(rows: list[dict], fmt: str) -> web.Response:
+    """The proxies as plain text in one of the non-JSON formats."""
+    if fmt == "text":
+        body = "\n".join(pool_mod.full_url(e) for e in rows)
+    else:
+        body = exports.render([pool_mod.to_result(e) for e in rows], fmt)
+    return web.Response(text=body, content_type="text/csv" if fmt == "csv" else "text/plain")
+
+
 async def pool_get(request: web.Request) -> web.Response:
-    """One proxy for a script. ?type=socks5|http|socks4|https &country=US,NL &anonymity=elite &max_latency=2000
-    &https=1 &strategy=random|best &format=json|text"""
+    """One proxy for a script. Filters: type, country, exclude_country, anonymity, port, max_latency, min_speed, https=1,
+    max_fails, auth=0|1, search, sort. strategy=random|best|next, format=json|text|hostport|csv|proxychains."""
     s: State = request.app[STATE_KEY]
     q = request.query
-    e = s.pool.pick(pool_filters(q), "best" if q.get("strategy") == "best" else "random")
+    fmt = q.get("format", "json")
+    if fmt not in POOL_FORMATS:
+        return bad(f"format must be one of {', '.join(POOL_FORMATS)}")
+    strategy = q.get("strategy") if q.get("strategy") in ("best", "next") else "random"
+    key = "&".join(sorted(f"{k}={v}" for k, v in q.items() if k not in ("format", "strategy")))
+    turn = s.rotation.get(key, 0)
+    e = s.pool.pick(pool_filters(q), strategy, turn)
     if not e:
         return bad("no proxy in the pool matches", 404)
-    if q.get("format") == "text":
-        return web.Response(text=pool_mod.full_url(e), content_type="text/plain")
+    if strategy == "next":
+        s.rotation[key] = turn + 1
+        if len(s.rotation) > 200:
+            s.rotation.pop(next(iter(s.rotation)))
+    if fmt != "json":
+        return pool_text([e], fmt)
     return web.json_response(pool_rows_json([e], True)[0])
 
 
 async def pool_all(request: web.Request) -> web.Response:
+    """Every matching proxy: the same filters as /api/pool/get, plus limit=N."""
     s: State = request.app[STATE_KEY]
     q = request.query
+    fmt = q.get("format", "json")
+    if fmt not in POOL_FORMATS:
+        return bad(f"format must be one of {', '.join(POOL_FORMATS)}")
     rows = s.pool.select(pool_filters(q))
     try:
         rows = rows[: int(q["limit"])] if "limit" in q else rows
     except ValueError:
         pass
-    if q.get("format") == "text":
-        return web.Response(text="\n".join(pool_mod.full_url(e) for e in rows), content_type="text/plain")
+    if fmt != "json":
+        return pool_text(rows, fmt)
     return web.json_response(pool_rows_json(rows, True))
 
 

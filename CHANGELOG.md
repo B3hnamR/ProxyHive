@@ -2,6 +2,12 @@
 
 All notable changes to ProxyHive. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 1.1.0
+
+- **Link builder** in the Pool & API tab: pick what you want (one proxy, a list, or a count) with buttons for type, anonymity, speed, countries (only these, or everything except these), ports, login, download speed, order and format. The link, the number of matching proxies and ready code (curl, Python, PowerShell, JavaScript) update as you click, and *Try it now* shows the answer.
+- **Speed quick filters** in the Results toolbar: Under 1 s, Under 3 s, Under 5 s.
+- Pool API: new filters `exclude_country`, `port`, `auth`, `search`, comma separated `type` (for example `http,socks5`), new `sort` (best, fastest, speed, newest, random), `strategy=next` (take turns), and `format=hostport|csv|proxychains` next to `json|text`.
+
 ## 1.0.1
 
 - Much lower CPU use while scanning: the moving stripes on the progress bars no longer repaint every frame (the dashboard's main thread went from about 30% to about 11% of a core during a scan, and idle is now near zero).

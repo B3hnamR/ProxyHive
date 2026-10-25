@@ -338,6 +338,25 @@ input::placeholder, textarea::placeholder { color: #5b6a82; }
 .fails .tip { flex-basis: 100%; color: #fde68a; }
 .warnline { color: #fde68a; font-size: 11.5px; margin-top: 4px; }
 .apibox { background: #0b1019; border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; font-family: var(--mono); font-size: 12px; white-space: pre-wrap; word-break: break-all; }
+.lb { border: 1px solid var(--line); border-radius: 12px; background: var(--panel-2); padding: 4px 14px; }
+.lb-row { display: grid; grid-template-columns: 160px 1fr; gap: 12px; align-items: center; padding: 10px 0; border-bottom: 1px dashed var(--line); }
+.lb-row:last-child { border-bottom: 0; }
+.lb .seg { justify-self: start; }
+.lb-row .seg + .chips { margin-top: 8px; }
+.lb-l { color: var(--muted); font-size: 12.5px; }
+.lb-sub { display: block; font-size: 11px; opacity: .8; margin-top: 2px; font-variant-numeric: tabular-nums; }
+.lb-countries { margin-top: 8px; max-height: 118px; overflow: auto; padding: 2px; }
+.lb-countries .chip small { font-family: var(--mono); opacity: .7; margin-left: 5px; }
+.lb-adv { border-bottom: 1px dashed var(--line); padding: 8px 0; }
+.lb-adv > summary { cursor: pointer; color: var(--muted); font-size: 12.5px; }
+.lb-advgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding-top: 10px; }
+.lb-advgrid .field { margin: 0; }
+.lb-out { margin-top: 14px; }
+.lb-match { font-size: 13px; margin-bottom: 8px; color: var(--muted); }
+.lb-match b { color: var(--accent); font-family: var(--mono); }
+.lb-match.none b { color: var(--warn); }
+.lb-result { margin-top: 8px; max-height: 220px; overflow: auto; }
+@media (max-width: 700px) { .lb-row { grid-template-columns: 1fr; gap: 6px; } .lb-advgrid { grid-template-columns: 1fr; } }
 .pool-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 14px; }
 .pool-stats div { background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
 .pool-stats span { display: block; font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .08em; }
@@ -429,6 +448,7 @@ input::placeholder, textarea::placeholder { color: #5b6a82; }
             <input type="search" id="q" placeholder="Filter by IP, city, network" aria-label="Filter results">
             <div class="chips" id="f-proto" aria-label="Protocol filter"></div>
             <div class="chips" id="f-anon" aria-label="Anonymity filter"></div>
+            <div class="chips" id="f-speed" role="group" aria-label="Speed filter" title="Response time through the proxy. Click again to clear."></div>
             <button class="chip" id="f-https" aria-pressed="false" type="button" title="Hide proxies that can only forward plain http:// and cannot tunnel HTTPS">HTTPS-capable only</button>
             <select id="f-country" aria-label="Country filter"><option value="">All countries</option></select>
             <select id="f-sort" aria-label="Sort"></select>
@@ -556,10 +576,47 @@ input::placeholder, textarea::placeholder { color: #5b6a82; }
             <button class="btn small danger" id="pool-clear" type="button">Empty the pool</button>
           </div>
           <div class="hint">The pool lives in pool.json and survives restarts. Every scan adds what it finds. A failed re-check adds 1 to a proxy's failure score, a pass removes 1, and it is dropped once the score goes above the limit (Settings, Proxy pool). Switch on automatic upkeep there to re-check on a schedule and refill when the pool runs low.</div>
-          <div class="sub-h" style="margin-top:22px">Use the pool from your own scripts</div>
-          <div class="hint" style="margin-bottom:8px">Local only (127.0.0.1), no key needed. Filters: type (http, socks4, socks5, https), country, anonymity, max_latency, https=1, strategy=best|random, format=text.</div>
-          <div class="apibox" id="api-ex"></div>
-          <div style="margin-top:8px"><button class="btn small" id="api-copy" type="button">Copy examples</button></div>
+          <div class="sub-h" style="margin-top:22px">Link builder: get proxies into your own scripts</div>
+          <div class="hint" style="margin-bottom:10px">Pick what you want and ProxyHive writes the link for you. It works on this computer only (127.0.0.1) and needs no key. Leave everything empty to allow any proxy.</div>
+          <div class="lb" id="lb">
+            <div class="lb-row"><span class="lb-l">What do you want?</span><div class="seg" id="lb-kind" role="group" aria-label="What do you want">
+              <button type="button" data-v="get">One proxy</button><button type="button" data-v="all">A list</button><button type="button" data-v="count">Just a count</button></div></div>
+            <div class="lb-row"><span class="lb-l">Type</span><div class="chips" id="lb-types" role="group" aria-label="Proxy type"></div></div>
+            <div class="lb-row"><span class="lb-l">Anonymity</span><div class="chips" id="lb-anons" role="group" aria-label="Anonymity"></div></div>
+            <div class="lb-row"><span class="lb-l">Speed</span><div class="chips" id="lb-speed" role="group" aria-label="Maximum response time"></div></div>
+            <div class="lb-row"><span class="lb-l">Countries<span class="lb-sub" id="lb-cn"></span></span><div>
+              <div class="seg" id="lb-except" role="group" aria-label="Country mode"><button type="button" data-v="only">Only these</button><button type="button" data-v="except">Everything except these</button></div>
+              <div class="chips lb-countries" id="lb-countries" role="group" aria-label="Countries"></div></div></div>
+            <details class="lb-adv"><summary>More filters</summary><div class="lb-advgrid">
+              <div class="field"><label for="lb-minspeed">Min download speed (Mbit/s)</label><input type="number" id="lb-minspeed" min="0" step="0.5" placeholder="any"><div class="hint">Only proxies that went through the speed test (turn it on in Settings).</div></div>
+              <div class="field"><label for="lb-ports">Ports</label><input type="text" id="lb-ports" placeholder="e.g. 8080, 3128" autocomplete="off"></div>
+              <div class="field"><label for="lb-search">Text in IP, city or network</label><input type="text" id="lb-search" placeholder="e.g. Frankfurt" autocomplete="off"></div>
+              <div class="field"><label>Proxies with their own login</label><div class="seg" id="lb-login" role="group" aria-label="Login filter"><button type="button" data-v="any">Any</button><button type="button" data-v="with">Only with login</button><button type="button" data-v="without">Only without</button></div></div>
+              <div class="field"><label class="switch"><input type="checkbox" id="lb-healthy"><span class="sl"></span><span>Only proxies with no recent failures</span></label></div>
+            </div></details>
+            <div class="lb-row"><span class="lb-l">Order</span><select id="lb-sort" aria-label="Order"><option value="best">Best first (fewest failures, then fastest)</option><option value="fastest">Fastest response first</option><option value="speed">Highest download speed first</option><option value="newest">Most recently verified first</option><option value="random">Random order</option></select></div>
+            <div class="lb-row" id="lb-strategy-row"><span class="lb-l">Which one?</span><select id="lb-strategy" aria-label="Which proxy to pick"><option value="random">A random healthy one</option><option value="best">Always the best one</option><option value="next">Take turns (a new one every call)</option></select></div>
+            <div class="lb-row" id="lb-limit-row"><span class="lb-l">How many?</span><input type="number" id="lb-limit" min="1" step="1" placeholder="all of them" aria-label="Maximum number of proxies"></div>
+            <div class="lb-row" id="lb-format-row"><span class="lb-l">Answer as</span><select id="lb-format" aria-label="Answer format"><option value="text">Plain text (proxy://ip:port, with login if it has one)</option><option value="json">JSON (with country, speed, anonymity)</option><option value="hostport">ip:port only</option><option value="csv">CSV table</option><option value="proxychains">proxychains config</option></select></div>
+          </div>
+          <div class="lb-out">
+            <div class="lb-match" id="lb-match" aria-live="polite"></div>
+            <div class="apibox" id="lb-url"></div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
+              <button class="btn small primary" id="lb-copy" type="button">Copy link</button>
+              <button class="btn small" id="lb-test" type="button">Try it now</button>
+              <button class="btn small" id="lb-reset" type="button">Reset</button>
+            </div>
+            <pre class="apibox lb-result" id="lb-result" hidden></pre>
+            <div class="sub-h" style="margin-top:16px">Use it in code</div>
+            <div class="seg" id="lb-lang" role="group" aria-label="Language"><button type="button" data-v="curl">curl</button><button type="button" data-v="python">Python</button><button type="button" data-v="ps">PowerShell</button><button type="button" data-v="js">JavaScript</button></div>
+            <div class="apibox" id="lb-code" style="margin-top:8px"></div>
+            <div style="margin-top:8px"><button class="btn small" id="lb-copycode" type="button">Copy code</button></div>
+          </div>
+          <details class="lb-adv" style="margin-top:16px"><summary>More examples (report a bad proxy, delete, rotate)</summary>
+            <div class="apibox" id="api-ex" style="margin-top:8px"></div>
+            <div style="margin-top:8px"><button class="btn small" id="api-copy" type="button">Copy examples</button></div>
+          </details>
         </div>
 
         <div data-panel="guide" hidden class="panel-pad">
@@ -744,7 +801,7 @@ const SORT_KEYS = {
 
 let S = {}, PROTOS = [], PRESETS = [], FORMATS = {}, SORTS = {}, ANON = [], IS_WIN = false, SAVE_DIR = "";
 let results = [], byUrl = new Map(), snap = null, gwState = null, sources = [], sourcesEdited = false;
-let view = { q: "", protos: new Set(), anons: new Set(), country: "", sortId: "anonymity", custom: null, ds: "scan", https: false };
+let view = { q: "", protos: new Set(), anons: new Set(), country: "", sortId: "anonymity", custom: null, ds: "scan", https: false, maxMs: 0 };
 let poolRows = [], poolByUrl = new Map(), poolSt = null, geoSt = null, geoSig = "", FAIL = {}, nextWhat = "auto-scan";
 const rows = () => (view.ds === "pool" ? poolRows : results);
 const lookup = (url) => byUrl.get(url) || poolByUrl.get(url) || (typeof tg !== "undefined" && tg.byUrl.get(url));
@@ -1031,10 +1088,11 @@ function paintPoolTab() {
   [["Proxies", fmt(p.count)], ["Healthy (no failures)", fmt(p.healthy)], ["HTTPS-capable", fmt(p.https_capable)], ["By protocol", protoTxt]].forEach(([k, v]) => {
     const d = el("div"); d.append(el("span", null, k), el("b", null, v)); if (k === "By protocol") d.lastChild.style.fontSize = "13px"; box.append(d);
   });
+  if (typeof lbPaintCountries === "function" && $("#lb-countries").dataset.ready) lbPaintCountries();
   const o = location.origin;
   $("#api-ex").textContent = [
     `curl "${o}/api/pool/get?type=socks5&country=US&anonymity=elite"`,
-    `curl "${o}/api/pool/get?type=https&strategy=best&format=text"`,
+    `curl "${o}/api/pool/get?type=https&strategy=next&format=text"`,
     `curl "${o}/api/pool/all?type=http&max_latency=2000&format=text"`,
     `curl "${o}/api/pool/count"`,
     `curl -X POST ${o}/api/pool/report -H "Content-Type: application/json" -d '{"proxy":"socks5://1.2.3.4:1080","ok":false}'`,
@@ -1044,6 +1102,123 @@ function paintPoolTab() {
     `p = requests.get("${o}/api/pool/get", params={"type": "https"}).json()["proxy"]`,
     `requests.get("https://example.com", proxies={"http": p, "https": p})`,
   ].join("\n");
+}
+/* ---------- link builder (Pool & API tab) ---------- */
+const LB_DEFAULT = { kind: "get", types: [], https: false, anons: [], ms: 0, countries: [], except: false, minSpeed: "", healthy: false,
+  login: "any", ports: "", search: "", sort: "best", limit: "", strategy: "random", format: "text", lang: "curl" };
+let lb = { ...LB_DEFAULT, ...(store.get("lb", {}) || {}) }, lbCountrySig = "", lbTimer = 0, lbTotal = 0;
+const lbSave = () => store.set("lb", lb);
+function lbParams(forCount) {
+  const p = [], add = (k, v) => p.push(k + "=" + encodeURIComponent(v).replace(/%2C/g, ","));
+  if (lb.types.length) add("type", lb.types.join(","));
+  if (lb.https) add("https", 1);
+  if (lb.anons.length) add("anonymity", lb.anons.join(","));
+  if (lb.ms) add("max_latency", lb.ms);
+  if (lb.countries.length) add(lb.except ? "exclude_country" : "country", lb.countries.join(","));
+  if (Number(lb.minSpeed) > 0) add("min_speed", Number(lb.minSpeed));
+  if (lb.healthy) add("max_fails", 0);
+  if (lb.login !== "any") add("auth", lb.login === "with" ? 1 : 0);
+  const ports = lb.ports.split(/[\s,]+/).filter((x) => /^\d+$/.test(x)); if (ports.length) add("port", ports.join(","));
+  if (lb.search.trim()) add("search", lb.search.trim());
+  if (!forCount) {
+    if (lb.sort !== "best") add("sort", lb.sort);
+    if (lb.kind === "get" && lb.strategy !== "random") add("strategy", lb.strategy);
+    if (lb.kind === "all" && Number(lb.limit) > 0) add("limit", Math.floor(Number(lb.limit)));
+    if (lb.kind !== "count" && lb.format !== "json") add("format", lb.format);
+  }
+  return p;
+}
+const lbPath = () => ({ get: "/api/pool/get", all: "/api/pool/all", count: "/api/pool/count" })[lb.kind];
+function lbUrl() { const q = lbParams(false); return location.origin + lbPath() + (q.length ? "?" + q.join("&") : ""); }
+function lbCode(url) {
+  const one = lb.kind === "get", list = lb.kind === "all", json = lb.format === "json", text = lb.format === "text";
+  const BT = String.fromCharCode(96);
+  if (lb.lang === "curl") return `curl "${url}"`;
+  if (lb.lang === "ps") return lb.kind === "count" ? `(Invoke-RestMethod "${url}").count` : one && json ? `$proxy = (Invoke-RestMethod "${url}").proxy` : one ? `$proxy = Invoke-RestMethod "${url}"` : `Invoke-RestMethod "${url}"` + (list && !json ? ` -split "${BT}n"` : "");
+  if (lb.lang === "js") {
+    const head = `const res = await fetch("${url}");`;
+    if (lb.kind === "count") return `${head}\nconsole.log((await res.json()).count);`;
+    if (json) return `${head}\nconst data = await res.json();\n` + (one ? `console.log(data.proxy);` : `console.log(data.map((p) => p.proxy));`);
+    return `${head}\nconst ${one ? "proxy" : "proxies"} = ` + (one ? `(await res.text()).trim();` : `(await res.text()).split("\\n");`) + `\nconsole.log(${one ? "proxy" : "proxies"});`;
+  }
+  const use = `r = requests.get("https://example.com", proxies={"http": p, "https": p})`;
+  if (lb.kind === "count") return `import requests\nprint(requests.get("${url}").json()["count"])`;
+  if (one) return `import requests\np = requests.get("${url}")` + (json ? `.json()["proxy"]` : `.text.strip()`) + (json || text ? `\n${use}\nprint(r.status_code)` : `\n# format=${lb.format}: p is plain text, convert it to a proxy URL before use`);
+  return `import requests\nres = requests.get("${url}")\n` + (json ? `proxies = [x["proxy"] for x in res.json()]` : `proxies = res.text.splitlines()`) + `\nprint(len(proxies), "proxies")`;
+}
+function lbPaintOut() {
+  const url = lbUrl();
+  $("#lb-url").textContent = url; $("#lb-code").textContent = lbCode(url);
+  const one = lb.kind === "get", all = lb.kind === "all", cnt = lb.kind === "count";
+  $("#lb-strategy-row").hidden = !one; $("#lb-limit-row").hidden = !all; $("#lb-format-row").hidden = cnt; $("#lb-sort").closest(".lb-row").hidden = cnt;
+  $$("#lb-kind button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.v === lb.kind)));
+  $$("#lb-lang button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.v === lb.lang)));
+  $$("#lb-except button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.v === (lb.except ? "except" : "only"))));
+  $$("#lb-login button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.v === lb.login)));
+  $$("#lb-types .chip").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.id === "https" ? lb.https : lb.types.includes(b.dataset.id))));
+  $$("#lb-anons .chip").forEach((b) => b.setAttribute("aria-pressed", String(lb.anons.includes(b.dataset.id))));
+  $$("#lb-speed .chip").forEach((b) => b.setAttribute("aria-pressed", String(Number(b.dataset.ms) === lb.ms)));
+  $$("#lb-countries .chip").forEach((b) => b.setAttribute("aria-pressed", String(lb.countries.includes(b.dataset.id))));
+  $("#lb-cn").textContent = lb.countries.length ? `${lb.countries.length} picked` : "none picked = all";
+  lbSave(); clearTimeout(lbTimer); lbTimer = setTimeout(lbCount, 200);
+}
+async function lbCount() {
+  const box = $("#lb-match");
+  try {
+    const q = lbParams(true), r = await api("/api/pool/count" + (q.length ? "?" + q.join("&") : ""), null, "GET");
+    lbTotal = r.pool.count; const n = r.count, lim = lb.kind === "all" && Number(lb.limit) > 0 ? Math.min(n, Math.floor(Number(lb.limit))) : n;
+    box.className = "lb-match" + (n ? "" : " none");
+    box.replaceChildren();
+    if (!lbTotal) box.append("The pool is empty. Run a scan first.");
+    else if (!n) box.append(el("b", null, "0"), ` of ${fmt(lbTotal)} proxies match. Loosen a filter.`);
+    else box.append(el("b", null, fmt(n)), ` of ${fmt(lbTotal)} proxies match.` + (lim < n ? ` You get the first ${fmt(lim)}.` : ""));
+  } catch { box.textContent = ""; }
+}
+function lbPaintCountries() {
+  const by = (poolSt && poolSt.by_country) || {}, sig = JSON.stringify(by);
+  if (sig === lbCountrySig) return; lbCountrySig = sig;
+  const box = $("#lb-countries"); box.replaceChildren();
+  Object.entries(by).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).forEach(([cc, n]) => {
+    const b = el("button", "chip", cc === "??" ? "Unknown" : cc); b.type = "button"; b.dataset.id = cc; b.title = cc === "??" ? "Country could not be determined" : cc;
+    b.append(el("small", null, fmt(n)));
+    b.onclick = () => { lb.countries = lb.countries.includes(cc) ? lb.countries.filter((x) => x !== cc) : [...lb.countries, cc]; lbPaintOut(); };
+    box.append(b);
+  });
+  if (!box.children.length) box.append(el("span", "hint", "Countries show up here after a scan with location data."));
+  lbPaintOut();
+}
+function initLinkBuilder() {
+  const multi = (boxId, entries, key) => {
+    const box = $(boxId);
+    entries.forEach(([id, text]) => { const b = el("button", "chip", text); b.type = "button"; b.dataset.id = id;
+      b.onclick = () => { lb[key] = lb[key].includes(id) ? lb[key].filter((x) => x !== id) : [...lb[key], id]; lbPaintOut(); }; box.append(b); });
+  };
+  multi("#lb-types", [["http", "HTTP"], ["socks4", "SOCKS4"], ["socks5", "SOCKS5"]], "types");
+  const https = el("button", "chip", "HTTPS-capable only"); https.type = "button"; https.dataset.id = "https";
+  https.title = "Hide proxies that can only forward plain http:// pages"; https.onclick = () => { lb.https = !lb.https; lbPaintOut(); }; $("#lb-types").append(https);
+  multi("#lb-anons", [["elite", "Elite"], ["anonymous", "Anonymous"], ["transparent", "Transparent"]], "anons");
+  [[0, "Any speed"], [1000, "Under 1 s"], [3000, "Under 3 s"], [5000, "Under 5 s"]].forEach(([ms, text]) => {
+    const b = el("button", "chip", text); b.type = "button"; b.dataset.ms = ms; b.onclick = () => { lb.ms = ms; lbPaintOut(); }; $("#lb-speed").append(b); });
+  const segs = [["#lb-kind", "kind"], ["#lb-lang", "lang"], ["#lb-login", "login"]];
+  segs.forEach(([id, key]) => $$(id + " button").forEach((b) => (b.onclick = () => { lb[key] = b.dataset.v; lbPaintOut(); })));
+  $$("#lb-except button").forEach((b) => (b.onclick = () => { lb.except = b.dataset.v === "except"; lbPaintOut(); }));
+  const bind = (id, key, num) => { const e = $(id); e.value = lb[key]; e.addEventListener("input", () => { lb[key] = e.value; lbPaintOut(); }); };
+  bind("#lb-minspeed", "minSpeed"); bind("#lb-ports", "ports"); bind("#lb-search", "search"); bind("#lb-limit", "limit");
+  $("#lb-healthy").checked = lb.healthy; $("#lb-healthy").onchange = (e) => { lb.healthy = e.target.checked; lbPaintOut(); };
+  ["#lb-sort", "#lb-strategy", "#lb-format"].forEach((id) => { const s = $(id), key = id.slice(4); s.value = lb[key]; makeDropdown(s); s.addEventListener("change", () => { lb[key] = s.value; lbPaintOut(); }); });
+  $("#lb-copy").onclick = () => copyText(lbUrl(), "Link copied");
+  $("#lb-copycode").onclick = () => copyText($("#lb-code").textContent, "Code copied");
+  $("#lb-reset").onclick = () => { lb = { ...LB_DEFAULT }; lbCountrySig = ""; $("#lb-minspeed").value = $("#lb-ports").value = $("#lb-search").value = $("#lb-limit").value = "";
+    $("#lb-healthy").checked = false; ["#lb-sort", "#lb-strategy", "#lb-format"].forEach((id) => ($(id).value = LB_DEFAULT[id.slice(4)])); lbPaintCountries(); lbPaintOut(); };
+  $("#lb-test").onclick = async () => {
+    const out = $("#lb-result"); out.hidden = false; out.textContent = "Asking the pool...";
+    try {
+      const r = await fetch(lbUrl()), body = await r.text();
+      const lines = body.split("\n"), shown = lines.slice(0, 12).join("\n"), cut = lines.length > 12 || shown.length > 2500;
+      out.textContent = (r.ok ? "" : `Status ${r.status}: `) + (shown.slice(0, 2500) || "(empty answer)") + (cut ? `\n... ${lines.length - 12 > 0 ? lines.length - 12 + " more lines" : "cut"}` : "");
+    } catch (e) { out.textContent = "Could not reach the server: " + e.message; }
+  };
+  lbPaintCountries(); lbPaintOut();
 }
 async function loadPool() {
   try {
@@ -1229,7 +1404,7 @@ const sval = (r, k) => k === "anonymity" ? r._rank : k === "host" ? r._h : k ===
 function computeView() {
   const q = view.q.trim().toLowerCase();
   let list = rows().filter((x) => (!view.protos.size || view.protos.has(x.proto)) && (!view.anons.size || view.anons.has(x.anonymity)) &&
-    (!view.country || x.country === view.country) && (!view.https || x.https !== false) &&
+    (!view.country || x.country === view.country) && (!view.https || x.https !== false) && (!view.maxMs || x.latency_ms <= view.maxMs) &&
     (!q || `${x.host}:${x.port} ${x.country} ${x.exit_ip} ${x.city || ""} ${x.org || ""} ${x.asn || ""}`.toLowerCase().includes(q)));
   const keys = activeSort();
   list.sort((a, b) => { for (const [k, dir] of keys) { const A = sval(a, k), B = sval(b, k); if (A !== B) return (A < B ? -1 : 1) * dir; } return 0; });
@@ -1644,6 +1819,12 @@ document.addEventListener("click", (e) => {
   if ($("#cache-n")) $("#cache-n").textContent = fmt(init.cache_size) + " entries";
 
   $$("#ds button").forEach((b) => (b.onclick = () => setDs(b.dataset.ds)));
+  const speedBox = $("#f-speed");
+  [[1000, "Under 1 s"], [3000, "Under 3 s"], [5000, "Under 5 s"]].forEach(([ms, text]) => {
+    const b = el("button", "chip", text); b.type = "button"; b.dataset.ms = ms; b.setAttribute("aria-pressed", "false");
+    b.onclick = () => { view.maxMs = view.maxMs === ms ? 0 : ms; $$("#f-speed .chip").forEach((c) => c.setAttribute("aria-pressed", String(Number(c.dataset.ms) === view.maxMs))); paintInsights(); scheduleTable(); };
+    speedBox.append(b);
+  });
   $("#f-https").onclick = (e) => { view.https = !view.https; e.currentTarget.setAttribute("aria-pressed", String(view.https)); scheduleTable(); };
   $("#pool-recheck").onclick = async () => { try { await api("/api/start", { pool: true }); tab("results"); setDs("scan"); toast("Re-checking the pool"); } catch (e) { toast(e.message, 4000); } };
   $("#pool-refill").onclick = async () => { try { await flushSettings(); await api("/api/start"); tab("results"); setDs("scan"); } catch (e) { toast(e.message, 4000); } };
@@ -1674,6 +1855,7 @@ document.addEventListener("click", (e) => {
   $("#tg-list").onclick = (e) => { const b = e.target.closest("button[data-act]"); if (!b) return; const url = b.closest(".vrow").dataset.url;
     if (b.dataset.act === "copy") copyText(url, "Copied " + url); else useProxy([url], false); };
   $("#guide-btn").onclick = () => { tab("guide"); $(".tabs").scrollIntoView({ behavior: "smooth", block: "start" }); };
+  initLinkBuilder(); $("#lb-countries").dataset.ready = "1";
   $("#api-copy").onclick = () => copyText($("#api-ex").textContent, "Copied the API examples");
   $("#go").onclick = async () => { try { await flushSettings(); await api("/api/start"); } catch (e) { toast(e.message, 4000); } };
   $("#halt").onclick = () => api("/api/stop");

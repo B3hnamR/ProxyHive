@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <img alt="version" src="https://img.shields.io/badge/version-1.0.1-5eead4?style=for-the-badge&labelColor=0b1220">
+  <img alt="version" src="https://img.shields.io/badge/version-1.1.0-5eead4?style=for-the-badge&labelColor=0b1220">
   <img alt="platform" src="https://img.shields.io/badge/Windows-portable_exe-38bdf8?style=for-the-badge&labelColor=0b1220">
   <img alt="python" src="https://img.shields.io/badge/python-3.11+-7c9cff?style=for-the-badge&labelColor=0b1220">
   <img alt="tests" src="https://img.shields.io/badge/tests-55_passing-5eead4?style=for-the-badge&labelColor=0b1220">
@@ -33,7 +33,7 @@
 | | | |
 | --- | --- | --- |
 | **Live pipeline**<br>Scrape, port probe and verify run together, so working proxies appear within seconds. | **Honest checks**<br>HTTPS through the proxy, exit IP and country, anonymity level, speed, and extra sites you choose. | **Persistent pool**<br>Every good proxy is scored and kept. Dead ones fade out after a few failed re-checks. |
-| **Change your IP**<br>One click on **Use** starts a local gateway. Optionally set the Windows system proxy, with a safe restore. | **Site check**<br>Find out which proxies can open one specific website, such as the site that blocks you. | **Local API**<br>Your own scripts ask `127.0.0.1` for the best proxy by type, country or anonymity. |
+| **Change your IP**<br>One click on **Use** starts a local gateway. Optionally set the Windows system proxy, with a safe restore. | **Site check**<br>Find out which proxies can open one specific website, such as the site that blocks you. | **Local API + link builder**<br>Click the filters you want and get the finished link and code for your script. |
 | **Bring your own**<br>Paste proxies or links, drop files. Logins, CIDR ranges, HTML tables and JSON are understood. | **Portable app**<br>One `.exe`, no install, its own window and icon. All data stays in the folder it lives in. | **Measured defaults**<br>Speed settings come from real measurements, not guesses. One menu picks Thorough, Balanced or Fast. |
 
 ## Showcase
@@ -49,7 +49,7 @@
   </tr>
   <tr>
     <td><img src="docs/screenshots/history.png" alt="History"><br><sub><b>History.</b> Past scans and the best sources.</sub></td>
-    <td><img src="docs/screenshots/pool-api.png" alt="Pool and API"><br><sub><b>Pool and API.</b> The saved pool, upkeep, and ready-to-paste API calls.</sub></td>
+    <td><img src="docs/screenshots/pool-api.png" alt="Pool and API"><br><sub><b>Pool and API.</b> The link builder: click your filters, get the finished link and code.</sub></td>
   </tr>
 </table>
 
@@ -89,6 +89,7 @@ Set `PROXYHIVE_HOME` to keep the data in another folder.
 - **Results list:** handles tens of thousands of rows. Filter by protocol, anonymity, country, HTTPS capability or text (IP, city, network). Sort by anonymity, country, speed, latency, or click any column. Switch between **This scan** and the **Saved pool**.
 - **Why proxies failed:** a live breakdown (port timed out, refused, timed out, needs a login, wrong protocol, TLS error, ...) with a hint when a setting would help, for example a longer timeout.
 - **Insights:** latency histogram, protocol split, anonymity split, top countries. Click a legend entry or country to filter.
+- **Speed quick filters:** one click on *Under 1 s*, *Under 3 s* or *Under 5 s* keeps only the proxies that answer that fast.
 - **Use button on any row:** starts the local gateway so your traffic leaves through that proxy.
 - **Export:** copy or download the visible list as `ip:port`, `proto://ip:port`, proxychains config, browser PAC file, CSV, JSON, or your own template.
 - **Tabs:** Results, **Site check**, Sources (import your own proxies, toggle/add/remove sources, per-source yield), Saved files (download, re-check), History (past scans and best sources), Pool & API, and a plain-language **Guide** for people new to proxies (proxy types, anonymity levels, which proxy for which job, risks, troubleshooting).
@@ -160,7 +161,9 @@ curl -X POST http://127.0.0.1:8765/api/pool/report -H "Content-Type: application
 curl -X POST http://127.0.0.1:8765/api/pool/delete -H "Content-Type: application/json" -d '{"proxy":"socks5://1.2.3.4:1080"}'
 ```
 
-Filters: `type` (http, socks4, socks5, https), `country` (comma list), `anonymity` (comma list), `max_latency`, `min_speed`, `max_fails`, `https=1`, `strategy=random|best`, `format=json|text`, `limit` (for `/all`). `/get` returns `{"proxy": "socks5://ip:port", ...}`; proxies that need a login include it in the URL. Reporting failures lets your scripts help the pool score proxies.
+**You do not have to write these by hand:** the *Pool & API* tab has a link builder. Click the options you want and it gives you the finished link, how many proxies match, and the same call as curl, Python, PowerShell or JavaScript code.
+
+Filters: `type` (http, socks4, socks5, comma list), `https=1`, `country` and `exclude_country` (comma lists), `anonymity` (comma list), `max_latency`, `min_speed`, `max_fails`, `port` (comma list), `auth=1|0` (proxies with or without their own login), `search` (text in IP, city, network), `sort=best|fastest|speed|newest|random`, `strategy=random|best|next` (`next` takes turns, a new proxy on every call), `format=json|text|hostport|csv|proxychains`, `limit` (for `/all`). `/get` returns `{"proxy": "socks5://ip:port", ...}`; proxies that need a login include it in the URL. Reporting failures lets your scripts help the pool score proxies.
 
 ```python
 import requests

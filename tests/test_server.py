@@ -217,6 +217,41 @@ async def test_pool_api_filters_and_scores(srv):
     assert all("auth" not in r and "proxy" not in r for r in rows) and any(r["has_auth"] for r in rows)
 
 
+async def test_pool_api_extra_filters_sorting_formats_and_round_robin(srv):
+    client, state, net, tmp = srv
+    def mk(host, port, proto, ms, cc, anon, speed=None, https=True, auth=""):
+        return pt.Result(proto, host, port, ms, cc, "9.9.9.9", anon, speed, https, auth, city=f"City-{cc}")
+    for r in (mk("1.1.1.1", 8080, "http", 900, "US", "elite", 12.0), mk("2.2.2.2", 3128, "socks5", 300, "NL", "elite", 3.0),
+              mk("3.3.3.3", 8080, "http", 500, "DE", "anonymous", None, False), mk("4.4.4.4", 1080, "socks4", 700, "US", "transparent", 30.0, True, "u:p")):
+        state.pool.add_success(r)
+    count = lambda q: client.get("/api/pool/count?" + q)
+    async def cnt(q):
+        return (await (await count(q)).json())["count"]
+    assert await cnt("type=http,socks5") == 3, "several types at once"
+    assert await cnt("exclude_country=US") == 2
+    assert await cnt("country=US&exclude_country=US") == 0
+    assert await cnt("port=8080") == 2 and await cnt("port=8080,1080") == 3
+    assert await cnt("auth=1") == 1 and await cnt("auth=0") == 3
+    assert await cnt("min_speed=10") == 2
+    assert await cnt("search=city-nl") == 1 and await cnt("search=3.3.3.3") == 1
+    assert await cnt("max_fails=0") == 4
+    # sorting
+    fastest = (await (await client.get("/api/pool/all?sort=fastest&format=hostport")).text()).split("\n")
+    assert fastest[0] == "2.2.2.2:3128" and fastest[-1] == "1.1.1.1:8080"
+    speed = (await (await client.get("/api/pool/all?sort=speed&format=hostport&limit=2")).text()).split("\n")
+    assert speed[0].endswith("4.4.4.4:1080") and len(speed) == 2
+    # formats
+    csv_text = await (await client.get("/api/pool/all?format=csv&country=NL")).text()
+    assert csv_text.splitlines()[0].startswith("url,proto") and "2.2.2.2" in csv_text
+    chains = await (await client.get("/api/pool/get?format=proxychains&country=NL")).text()
+    assert "socks5 2.2.2.2 3128" in chains
+    assert (await client.get("/api/pool/all?format=xml")).status == 400
+    # round robin walks through the matching proxies and starts over
+    seen = [await (await client.get("/api/pool/get?type=http&strategy=next&format=hostport&sort=fastest")).text() for _ in range(3)]
+    assert seen == ["3.3.3.3:8080", "1.1.1.1:8080", "3.3.3.3:8080"]
+    assert (await (await client.get("/api/init")).json())["pool"]["by_country"]["US"] == 2
+
+
 async def test_cross_origin_requests_are_blocked(srv):
     client, *_ = srv
     r = await client.get("/api/pool/count", headers={"Origin": "https://evil.example"})

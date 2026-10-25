@@ -27,5 +27,5 @@
     <rect x="622" y="230" width="132" height="34" rx="17" fill="#7c9cff" fill-opacity="0.1" stroke="#7c9cff" stroke-opacity="0.45"/><text x="688" y="253" text-anchor="middle" fill="#7c9cff">Pool</text>
     <rect x="766" y="230" width="132" height="34" rx="17" fill="#5eead4" fill-opacity="0.1" stroke="#5eead4" stroke-opacity="0.45"/><text x="832" y="253" text-anchor="middle" fill="#5eead4">Route</text>
   </g>
-  <text x="1240" y="292" text-anchor="end" font-family="'Segoe UI', Arial, sans-serif" font-size="16" fill="#64748b">v1.0.1  ·  by B3hnamR</text>
+  <text x="1240" y="292" text-anchor="end" font-family="'Segoe UI', Arial, sans-serif" font-size="16" fill="#64748b">v1.1.0  ·  by B3hnamR</text>
 </svg>
